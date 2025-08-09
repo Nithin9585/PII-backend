@@ -12,9 +12,9 @@ class AadhaarRecognizer(PatternRecognizer):
             score=0.9,
         ),
         Pattern(
-            "Aadhaar (weak)",
-            regex=r"\b\d{4}[\s-]?\d{4}[\s-]?\d{4}\b",
-            score=0.5,
+            "Aadhaar (medium)",
+            regex=r"\b(?![01]|0000|1111|2222|3333|4444|5555|6666|7777|8888|9999)\d{4}[\s-]?\d{4}[\s-]?\d{4}\b",
+            score=0.7,
         ),
     ]
     CONTEXT = ["aadhaar", "adhar", "aadhaar card", "uid", "unique", "identification"]
@@ -38,11 +38,6 @@ class PANRecognizer(PatternRecognizer):
             "PAN (strong)",
             regex=r"\b[A-Z]{5}\d{4}[A-Z]\b",
             score=0.9,
-        ),
-        Pattern(
-            "PAN (weak)",
-            regex=r"\b[A-Z]{5}\d{4}[A-Z]\b",
-            score=0.5,
         ),
     ]
     CONTEXT = [
@@ -70,14 +65,19 @@ class IndianPhoneRecognizer(PatternRecognizer):
 
     PATTERNS = [
         Pattern(
-            "Phone (strong)",
-            regex=r"\b(?:\+91[\s-]?)?[6-9]\d{9}\b",
+            "Phone (strong international)",
+            regex=r"\+91[-\s]?[6-9]\d{9}\b",
+            score=0.9,
+        ),
+        Pattern(
+            "Phone (strong mobile)",
+            regex=r"\b[6-9]\d{9}\b",
             score=0.8,
         ),
         Pattern(
-            "Phone (weak)",
-            regex=r"\b\d{10}\b",
-            score=0.5,
+            "Phone (landline with area code)",
+            regex=r"\b0\d{2,4}[-\s]?\d{6,8}\b",
+            score=0.7,
         ),
     ]
     CONTEXT = ["phone", "mobile", "contact", "number"]

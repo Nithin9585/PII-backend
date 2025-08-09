@@ -3,16 +3,33 @@ from typing import List, Dict, Any  # Fixed: Any with capital A
 from enum import Enum
 
 class EntityType(str, Enum):
+    # Core Indian Identity Documents
     AADHAAR = "AADHAAR"
     PAN = "PAN"
+    
+    # Contact & Demographic Information
     PHONE = "PHONE"
     EMAIL = "EMAIL"
     NAME = "NAME"
     ADDRESS = "ADDRESS"
-    SIGNATURE = "SIGNATURE"
     AGE = "AGE"
     SEX = "SEX"
     GENDER = "GENDER"
+    DATE_OF_BIRTH = "DATE_OF_BIRTH"
+    
+    # Healthcare & Medical Identifiers
+    MEDICAL_RECORD_NUMBER = "MEDICAL_RECORD_NUMBER"
+    PATIENT_ID = "PATIENT_ID"
+    INSURANCE_NUMBER = "INSURANCE_NUMBER"
+    ACCOUNT_NUMBER = "ACCOUNT_NUMBER"
+    
+    # Protected Health Information (PHI)
+    MEDICAL_CONDITION = "MEDICAL_CONDITION"
+    MEDICATION = "MEDICATION"
+    TREATMENT_INFO = "TREATMENT_INFO"
+    
+    # Legacy/Other
+    SIGNATURE = "SIGNATURE"
 
 class BBox(BaseModel):
     x1: float
@@ -49,6 +66,14 @@ class AnalyzeRequest(BaseModel):
                 "AGE",
                 "SEX",
                 "GENDER",
+                "DATE_OF_BIRTH",
+                "MEDICAL_RECORD_NUMBER",
+                "PATIENT_ID",
+                "INSURANCE_NUMBER",
+                "ACCOUNT_NUMBER",
+                "MEDICAL_CONDITION",
+                "MEDICATION",
+                "TREATMENT_INFO",
             ],
             "use_llm_validation": False,
             "languages": ["en", "hi"],

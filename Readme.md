@@ -1,13 +1,17 @@
 # PII Detection Service
 
-A powerful FastAPI-based service for detecting and analyzing Personally Identifiable Information (PII) in documents using Microsoft Presidio, spaCy NLP, and optional LLM validation with Google Gemini.
+A powerful FastAPI-based service for detecting and analyzing Personally Identifiable Information (PII) and Protected Health Information (PHI) in documents using Microsoft Presidio, spaCy NLP, and optional LLM validation with Google Gemini. Specifically designed for healthcare contexts with HIPAA compliance considerations.
 
 ## 🚀 Features
 
-- **Multi-layered PII Detection**: Combines rule-based, NER, and LLM validation
+- **Multi-layered PII/PHI Detection**: Combines rule-based, NER, and LLM validation
+- **Healthcare-Focused**: Specialized detection for Protected Health Information (PHI)
+- **HIPAA Compliance**: Risk assessment with healthcare compliance categories
 - **Indian Document Support**: Custom recognizers for Aadhaar and PAN cards
+- **Medical Entity Recognition**: Detects medical conditions, medications, and treatment information
+- **Healthcare Identifiers**: Recognizes medical record numbers, patient IDs, and insurance numbers
 - **Bounding Box Mapping**: Maps detected entities to document coordinates
-- **Risk Assessment**: Provides security risk scores and recommendations
+- **Enhanced Risk Assessment**: Healthcare-specific risk scoring and recommendations
 - **Multi-language Support**: English and Hindi text processing
 - **FastAPI Integration**: RESTful API with automatic documentation
 
@@ -227,7 +231,11 @@ curl -X POST "http://localhost:8000/api/v1/analyze" \
       }
     ],
     "options": {
-      "entities_to_detect": ["AADHAAR", "PAN", "EMAIL", "NAME"],
+      "entities_to_detect": [
+        "AADHAAR", "PAN", "PHONE", "EMAIL", "NAME", "ADDRESS", 
+        "DATE_OF_BIRTH", "MEDICAL_RECORD_NUMBER", "PATIENT_ID",
+        "INSURANCE_NUMBER", "MEDICAL_CONDITION", "MEDICATION"
+      ],
       "use_llm_validation": false,
       "languages": ["en", "hi"]
     }
@@ -313,10 +321,147 @@ curl -X POST "http://localhost:8000/api/v1/analyze" \
       "PAN": 1
     },
     "overall_risk_score": 100,
+    "compliance_category": "CRITICAL",
     "recommended_actions": [
       "redact AADHAAR fully",
       "mask PAN partially"
-    ]
+    ],
+    "total_entities": 4,
+    "hipaa_relevant": true
+  },
+  "warnings": []
+}
+```
+
+### Healthcare Document Example
+
+```bash
+curl -X POST "http://localhost:8000/api/v1/analyze" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "document_id": "medical_record_001",
+    "file_type": "pdf",
+    "pages": [
+      {
+        "page_no": 1,
+        "page_size": {"width": 595, "height": 842},
+        "spans": [
+          {
+            "span_id": "span_1",
+            "text": "Patient: John Smith, DOB: 01/15/1980, MRN: MR123456789",
+            "bbox": {"x1": 50, "y1": 100, "x2": 400, "y2": 120},
+            "page_no": 1,
+            "language": "en",
+            "ocr_confidence": 0.95
+          },
+          {
+            "span_id": "span_2",
+            "text": "Insurance: ABC12345678, diagnosed with diabetes mellitus",
+            "bbox": {"x1": 50, "y1": 140, "x2": 400, "y2": 160},
+            "page_no": 1,
+            "language": "en",
+            "ocr_confidence": 0.93
+          },
+          {
+            "span_id": "span_3",
+            "text": "Prescribed metformin 500mg twice daily",
+            "bbox": {"x1": 50, "y1": 180, "x2": 300, "y2": 200},
+            "page_no": 1,
+            "language": "en",
+            "ocr_confidence": 0.97
+          }
+        ]
+      }
+    ],
+    "options": {
+      "entities_to_detect": [
+        "NAME", "DATE_OF_BIRTH", "MEDICAL_RECORD_NUMBER",
+        "INSURANCE_NUMBER", "MEDICAL_CONDITION", "MEDICATION"
+      ],
+      "use_llm_validation": false,
+      "languages": ["en"]
+    }
+  }'
+```
+
+**Healthcare Response Example:**
+```json
+{
+  "document_id": "medical_record_001",
+  "entities": [
+    {
+      "type": "NAME",
+      "value": "John ***",
+      "confidence": 0.85,
+      "method": "ner",
+      "page_no": 1,
+      "bbox": {"x1": 50, "y1": 100, "x2": 400, "y2": 120},
+      "source_span_ids": ["span_1"],
+      "language": "en",
+      "validations": {}
+    },
+    {
+      "type": "DATE_OF_BIRTH",
+      "value": "**/**/****",
+      "confidence": 0.90,
+      "method": "rule",
+      "page_no": 1,
+      "bbox": {"x1": 50, "y1": 100, "x2": 400, "y2": 120},
+      "source_span_ids": ["span_1"],
+      "language": "en",
+      "validations": {}
+    },
+    {
+      "type": "MEDICAL_RECORD_NUMBER",
+      "value": "***6789",
+      "confidence": 0.95,
+      "method": "rule",
+      "page_no": 1,
+      "bbox": {"x1": 50, "y1": 100, "x2": 400, "y2": 120},
+      "source_span_ids": ["span_1"],
+      "language": "en",
+      "validations": {}
+    },
+    {
+      "type": "MEDICAL_CONDITION",
+      "value": "diabetes ***",
+      "confidence": 0.88,
+      "method": "rule",
+      "page_no": 1,
+      "bbox": {"x1": 50, "y1": 140, "x2": 400, "y2": 160},
+      "source_span_ids": ["span_2"],
+      "language": "en",
+      "validations": {}
+    },
+    {
+      "type": "MEDICATION",
+      "value": "metformin ***",
+      "confidence": 0.92,
+      "method": "rule",
+      "page_no": 1,
+      "bbox": {"x1": 50, "y1": 180, "x2": 300, "y2": 200},
+      "source_span_ids": ["span_3"],
+      "language": "en",
+      "validations": {}
+    }
+  ],
+  "summary": {
+    "counts": {
+      "NAME": 1,
+      "DATE_OF_BIRTH": 1,
+      "MEDICAL_RECORD_NUMBER": 1,
+      "MEDICAL_CONDITION": 1,
+      "MEDICATION": 1
+    },
+    "overall_risk_score": 100,
+    "compliance_category": "CRITICAL",
+    "recommended_actions": [
+      "secure medical record numbers",
+      "redact Protected Health Information (PHI)",
+      "mask birth dates (HIPAA requirement)"
+    ],
+    "total_entities": 5,
+    "hipaa_relevant": true
   },
   "warnings": []
 }
@@ -347,7 +492,7 @@ curl -X POST "http://localhost:8000/api/v1/analyze" \
       }
     ],
     "options": {
-      "entities_to_detect": ["NAME", "AGE"],
+      "entities_to_detect": ["NAME", "DATE_OF_BIRTH"],
       "use_llm_validation": true,
       "languages": ["en"]
     }
@@ -358,16 +503,35 @@ curl -X POST "http://localhost:8000/api/v1/analyze" \
 
 ### Supported Entity Types
 
+#### Core Indian Identity Documents
 - `AADHAAR`: Indian Aadhaar number
 - `PAN`: Indian PAN card number
+
+#### Contact & Demographic Information
 - `PHONE`: Phone numbers
 - `EMAIL`: Email addresses
 - `NAME`: Person names
 - `ADDRESS`: Physical addresses
-- `SIGNATURE`: Signature markers
 - `AGE`: Age information
 - `SEX`: Gender/sex information
 - `GENDER`: Gender identity
+- `DATE_OF_BIRTH`: Birth dates (HIPAA direct identifier)
+
+#### Healthcare & Medical Identifiers
+- `MEDICAL_RECORD_NUMBER`: Hospital/clinic medical record numbers
+- `PATIENT_ID`: Unique patient identifiers
+- `INSURANCE_NUMBER`: Health insurance policy numbers
+- `ACCOUNT_NUMBER`: Medical billing account numbers
+
+#### Protected Health Information (PHI)
+- `MEDICAL_CONDITION`: Diagnoses, diseases, health conditions
+- `MEDICATION`: Prescription drugs, medications, dosages
+- `TREATMENT_INFO`: Treatment details, procedures, care information
+
+#### Legacy/Other
+- `SIGNATURE`: Signature markers
+
+**Healthcare Context**: This expanded entity list covers the vast majority of Protected Health Information (PHI) and PII encountered in typical medical records, ensuring HIPAA compliance and comprehensive healthcare data protection.
 
 ### Detection Methods
 
@@ -378,25 +542,188 @@ curl -X POST "http://localhost:8000/api/v1/analyze" \
 
 ## 🧪 Testing
 
-### Run Tests
+The project includes a comprehensive test suite covering unit tests, integration tests, and healthcare-specific scenarios.
 
+### Test Structure
+
+```
+tests/
+├── __init__.py                    # Test package
+├── conftest.py                   # Test fixtures and configuration
+├── test_models.py                # Unit tests for Pydantic models
+├── test_pii_detector.py          # Unit tests for PII detector service
+├── test_indian_recognizers.py    # Unit tests for Indian recognizers
+├── test_endpoints.py             # Integration tests for API endpoints
+└── test_healthcare_integration.py # Healthcare-specific integration tests
+```
+
+### Test Categories
+
+#### 1. Unit Tests
+- **Models Tests** (`test_models.py`): Pydantic model validation, entity types, request/response structures
+- **PII Detector Tests** (`test_pii_detector.py`): Core detection logic, pattern matching, masking strategies
+- **Indian Recognizers Tests** (`test_indian_recognizers.py`): Aadhaar, PAN, and Indian phone number detection
+
+#### 2. Integration Tests
+- **API Endpoints Tests** (`test_endpoints.py`): Full API workflow, error handling, LLM validation
+- **Healthcare Integration Tests** (`test_healthcare_integration.py`): End-to-end healthcare scenarios
+
+### Running Tests
+
+#### Prerequisites
 ```bash
-# Install test dependencies
-pip install pytest pytest-asyncio
+# Install test dependencies (if not already installed)
+pip install pytest pytest-asyncio pytest-cov
+```
 
+#### Basic Test Execution
+```bash
 # Run all tests
 pytest
 
-# Run with coverage
-pytest --cov=app tests/
+# Run with verbose output
+pytest -v
 
 # Run specific test file
-pytest tests/test_endpoints.py -v
+pytest tests/test_models.py -v
+
+# Run specific test class
+pytest tests/test_endpoints.py::TestAnalyzeEndpoint -v
+
+# Run specific test method
+pytest tests/test_pii_detector.py::TestPIIDetector::test_mask_value_aadhaar -v
+```
+
+#### Coverage Testing
+```bash
+# Run tests with coverage report
+pytest --cov=app tests/
+
+# Generate HTML coverage report
+pytest --cov=app --cov-report=html tests/
+
+# Coverage with missing lines
+pytest --cov=app --cov-report=term-missing tests/
+```
+
+#### Healthcare-Specific Tests
+```bash
+# Run only healthcare integration tests
+pytest tests/test_healthcare_integration.py -v
+
+# Run tests for specific healthcare entities
+pytest -k "healthcare or medical or phi" -v
+
+# Run compliance-related tests
+pytest -k "compliance or hipaa" -v
+```
+
+### Test Fixtures
+
+The test suite includes comprehensive fixtures in `conftest.py`:
+
+- **Basic Fixtures**: `sample_bbox`, `sample_text_span`, `sample_page`
+- **Healthcare Fixtures**: `healthcare_text_span`, `medical_record_text_spans`
+- **Request Fixtures**: `sample_analyze_request`, `healthcare_analyze_request`
+- **Mixed Data Fixtures**: `mixed_pii_text_spans` for complex scenarios
+
+### Key Test Coverage Areas
+
+#### 1. Entity Detection
+- ✅ All 17 entity types (PII + PHI)
+- ✅ Indian-specific patterns (Aadhaar, PAN, Phone)
+- ✅ Healthcare patterns (Medical conditions, medications, identifiers)
+- ✅ Pattern edge cases and boundary conditions
+
+#### 2. API Functionality
+- ✅ Request/response validation
+- ✅ Error handling and status codes
+- ✅ LLM validation workflows
+- ✅ Configuration options
+
+#### 3. Healthcare Compliance
+- ✅ HIPAA-relevant entity detection
+- ✅ Compliance category assignment
+- ✅ Healthcare-specific recommendations
+- ✅ PHI masking strategies
+
+#### 4. Data Security
+- ✅ Proper masking for different entity types
+- ✅ Risk assessment calculations
+- ✅ Summary generation logic
+
+### Sample Test Commands
+
+```bash
+# Test basic PII detection
+pytest tests/test_pii_detector.py::TestPIIDetector::test_mask_value_aadhaar -v
+
+# Test healthcare pattern detection
+pytest tests/test_healthcare_integration.py::TestHealthcareIntegration::test_medical_condition_detection_patterns -v
+
+# Test API endpoints
+pytest tests/test_endpoints.py::TestAnalyzeEndpoint::test_analyze_healthcare_request -v
+
+# Test Indian recognizers
+pytest tests/test_indian_recognizers.py::TestAadhaarRecognizer::test_valid_aadhaar_patterns -v
+
+# Run all model validation tests
+pytest tests/test_models.py -v
+```
+
+### Continuous Integration
+
+For CI/CD pipelines, use:
+
+```bash
+# Fast test run (skip slow integration tests)
+pytest -m "not slow" --cov=app tests/
+
+# Full test suite with coverage
+pytest --cov=app --cov-report=xml tests/
+
+# Check test coverage threshold
+pytest --cov=app --cov-fail-under=80 tests/
 ```
 
 ### Manual Testing
 
+#### Interactive API Testing
 Use the interactive documentation at http://localhost:8000/docs to test the API manually.
+
+#### Sample Test Data
+```bash
+# Test with sample healthcare document
+curl -X POST "http://localhost:8000/api/v1/analyze" \
+  -H "Content-Type: application/json" \
+  -d @tests/sample_healthcare_request.json
+
+# Test health endpoint
+curl -X GET "http://localhost:8000/api/v1/health"
+```
+
+### Test Data Validation
+
+The test suite validates:
+- ✅ 17 entity types with proper categorization
+- ✅ Healthcare-specific patterns and terminology
+- ✅ Indian identity document formats
+- ✅ HIPAA compliance requirements
+- ✅ Risk assessment accuracy
+- ✅ Proper masking for all entity types
+
+### Debugging Tests
+
+```bash
+# Run tests with debugging output
+pytest -v -s tests/
+
+# Run single test with detailed output
+pytest tests/test_endpoints.py::TestAnalyzeEndpoint::test_analyze_healthcare_request -v -s
+
+# Run tests and drop into debugger on failure
+pytest --pdb tests/
+```
 
 ## 📝 Development
 
@@ -474,4 +801,4 @@ For issues and questions:
 
 ---
 
-**Last Updated**: 09-08 2025
+**Last Updated**: 09-08-2025

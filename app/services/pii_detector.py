@@ -53,14 +53,29 @@ class PIIDetector:
         results = []
         
         for ent in doc.ents:
-            if ent.label_ in ["PERSON", "ORG", "GPE"]:
+            entity_type = None
+            
+            # Map spaCy labels to our EntityTypes
+            if ent.label_ == "PERSON":
+                entity_type = "NAME"
+            elif ent.label_ in ["ORG", "GPE", "LOC"]:
+                entity_type = "ADDRESS"
+            elif ent.label_ == "DATE":
+                entity_type = "DATE_OF_BIRTH"
+            elif ent.label_ in ["CARDINAL", "QUANTITY"] and self._is_medical_number(ent.text):
+                entity_type = "MEDICAL_RECORD_NUMBER"
+            
+            if entity_type:
                 results.append({
-                    "entity_type": "NAME" if ent.label_ == "PERSON" else "ADDRESS",
+                    "entity_type": entity_type,
                     "start": ent.start_char,
                     "end": ent.end_char,
                     "score": 0.7,
                     "text": ent.text
                 })
+        
+        # Additional pattern-based detection for healthcare entities
+        results.extend(self._detect_healthcare_patterns(text))
         
         return results
     
@@ -105,13 +120,105 @@ class PIIDetector:
         
         return entities
     
+    def _is_medical_number(self, text: str) -> bool:
+        """Check if a number pattern looks like a medical ID."""
+        import re
+        # Simple heuristic: alphanumeric patterns that could be medical IDs
+        # More restrictive - must contain at least some digits
+        cleaned_text = text.upper().replace(' ', '').replace('-', '')
+        
+        # Must have at least some digits to be a medical ID
+        if not re.search(r'\d', cleaned_text):
+            return False
+            
+        patterns = [
+            r'^[A-Z]{2,4}[0-9]{6,12}$',  # Letters followed by numbers (MR123456789)
+            r'^[0-9]{8,15}$',             # All numbers
+            r'^[A-Z]{3}[0-9]{3}[A-Z]{3}[0-9]{3}$',  # Mixed pattern (ABC123DEF456)
+            r'^[A-Z0-9]{6,15}$'           # General alphanumeric (but must have digits from above check)
+        ]
+        return any(re.match(pattern, cleaned_text) for pattern in patterns) and len(cleaned_text) >= 6
+    
+    def _detect_healthcare_patterns(self, text: str) -> List[Dict]:
+        """Detect healthcare-specific patterns in text."""
+        import re
+        results = []
+        
+        # Medical record number patterns
+        mrn_patterns = [
+            r'\b(?:MRN|Medical Record|Patient ID|Chart #):\s*([A-Z0-9-]{6,15})',
+            r'\b([A-Z]{2,3}\d{6,10})\b',  # Common MRN format
+        ]
+        
+        # Insurance number patterns
+        insurance_patterns = [
+            r'\b(?:Insurance|Policy):\s*([A-Z0-9-]{8,20})',
+            r'\b([A-Z]{3}\d{6,12})\b',  # Common insurance format
+        ]
+        
+        # Medical condition keywords
+        condition_keywords = [
+            r'\b(?:diagnosed with|suffers from|condition:|history of)\s+([A-Za-z\s,]+?)(?:\.|,|$|\s+and|\s+or)',
+            r'\b(diabetes(?:\s+mellitus)?(?:\s+type\s+\d+)?|hypertension|asthma|cancer|depression|anxiety|arthritis)\b',
+        ]
+        
+        # Medication patterns
+        medication_patterns = [
+            r'\b(?:prescribed|taking|medication:|drug:)\s+([A-Za-z\s]{3,30})',
+            r'\b(aspirin|ibuprofen|metformin|lisinopril|atorvastatin)\b',
+        ]
+        
+        # Process all patterns
+        pattern_configs = [
+            (mrn_patterns, "MEDICAL_RECORD_NUMBER"),
+            (insurance_patterns, "INSURANCE_NUMBER"),
+            (condition_keywords, "MEDICAL_CONDITION"),
+            (medication_patterns, "MEDICATION"),
+        ]
+        
+        for patterns, entity_type in pattern_configs:
+            for pattern in patterns:
+                for match in re.finditer(pattern, text, re.IGNORECASE):
+                    results.append({
+                        "entity_type": entity_type,
+                        "start": match.start(),
+                        "end": match.end(),
+                        "score": 0.8,
+                        "text": match.group(1) if match.groups() else match.group(0)
+                    })
+        
+        return results
+    
     def _mask_value(self, value: str, entity_type: str) -> str:
         """Mask sensitive values for storage/display."""
         if entity_type == "AADHAAR":
             return f"***-***-{value[-4:]}" if len(value) >= 4 else "***"
         elif entity_type == "PAN":
-            return f"*****{value[-2:]}" if len(value) >= 2 else "***"
+            # For PAN like ABCDE1234F, show last 2 chars of the digits (34) + last char (F)
+            # So ABCDE1234F becomes *****34F
+            if len(value) >= 10:  # Standard PAN format
+                return f"*****{value[-3:-1]}{value[-1]}"
+            elif len(value) >= 2:
+                return f"*****{value[-2:]}"
+            else:
+                return "***"
         elif entity_type == "PHONE":
             return f"******{value[-4:]}" if len(value) >= 4 else "***"
+        elif entity_type in ["MEDICAL_RECORD_NUMBER", "PATIENT_ID", "INSURANCE_NUMBER", "ACCOUNT_NUMBER"]:
+            return f"***{value[-3:]}" if len(value) >= 3 else "***"
+        elif entity_type == "DATE_OF_BIRTH":
+            return f"**/**/****" if "/" in value else "***"
+        elif entity_type in ["MEDICAL_CONDITION", "MEDICATION", "TREATMENT_INFO"]:
+            # For medical info, show first word and mask rest
+            words = value.split()
+            if len(words) > 1:
+                return f"{words[0]} ***"
+            else:
+                return f"{value[:2]}***" if len(value) > 2 else "***"
         else:
-            return value[:3] + "*" * max(0, len(value) - 3)
+            # Default masking: show first 3 chars + stars for rest, but limit stars to reasonable length
+            if len(value) <= 3:
+                return value
+            else:
+                stars_count = min(len(value) - 3, 10)  # Limit to 10 stars max
+                return value[:3] + "*" * stars_count

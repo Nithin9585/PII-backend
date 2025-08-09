@@ -82,21 +82,55 @@ def _generate_summary(entities: list) -> Dict[str, Any]:
     for entity in entities:
         counts[entity.type] = counts.get(entity.type, 0) + 1
 
-    # Simple risk scoring
-    risk_score = min(
-        100,
-        len(entities) * 10
-        + sum(30 if etype in ["AADHAAR", "PAN"] else 10 for etype in counts.keys()),
-    )
+    # Enhanced risk scoring for healthcare context
+    risk_score = 0
+    high_risk_entities = ["AADHAAR", "PAN", "MEDICAL_RECORD_NUMBER", "PATIENT_ID", "INSURANCE_NUMBER"]
+    medium_risk_entities = ["DATE_OF_BIRTH", "MEDICAL_CONDITION", "MEDICATION", "TREATMENT_INFO"]
+    low_risk_entities = ["NAME", "PHONE", "EMAIL", "ADDRESS", "AGE", "SEX", "GENDER", "ACCOUNT_NUMBER"]
+    
+    for entity_type, count in counts.items():
+        if entity_type in high_risk_entities:
+            risk_score += count * 30  # High impact for critical identifiers
+        elif entity_type in medium_risk_entities:
+            risk_score += count * 20  # Medium impact for PHI
+        elif entity_type in low_risk_entities:
+            risk_score += count * 10  # Lower impact for general PII
+        else:
+            risk_score += count * 15  # Default scoring
+    
+    # Cap at 100
+    risk_score = min(100, risk_score)
 
     recommended_actions = []
     if "AADHAAR" in counts:
         recommended_actions.append("redact AADHAAR fully")
     if "PAN" in counts:
         recommended_actions.append("mask PAN partially")
+    if "MEDICAL_RECORD_NUMBER" in counts:
+        recommended_actions.append("secure medical record numbers")
+    if "PATIENT_ID" in counts:
+        recommended_actions.append("protect patient identifiers")
+    if "INSURANCE_NUMBER" in counts:
+        recommended_actions.append("mask insurance information")
+    if any(t in counts for t in ["MEDICAL_CONDITION", "MEDICATION", "TREATMENT_INFO"]):
+        recommended_actions.append("redact Protected Health Information (PHI)")
+    if "DATE_OF_BIRTH" in counts:
+        recommended_actions.append("mask birth dates (HIPAA requirement)")
+
+    # Determine compliance category
+    compliance_category = "LOW"
+    if any(t in counts for t in high_risk_entities):  # Any high-risk entity makes it CRITICAL
+        compliance_category = "CRITICAL"
+    elif any(t in counts for t in medium_risk_entities):
+        compliance_category = "HIGH"
+    elif counts:
+        compliance_category = "MEDIUM"
 
     return {
         "counts": counts,
         "overall_risk_score": risk_score,
-        "recommended_actions": recommended_actions
+        "compliance_category": compliance_category,
+        "recommended_actions": recommended_actions,
+        "total_entities": len(entities),
+        "hipaa_relevant": any(t in counts for t in medium_risk_entities + high_risk_entities)
     }
