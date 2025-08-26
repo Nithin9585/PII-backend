@@ -16,12 +16,12 @@ class LLMValidator:
     def __init__(self, api_key: str):
         genai.configure(api_key=api_key)
         # Use a fast, low-cost default; can be made configurable
-        self.model = genai.GenerativeModel("gemini-1.5-flash")
+        self.model = genai.GenerativeModel("gemini-2.5-flash")
 
     async def validate_entities(
         self, entities: List[DetectedEntity], context_text: str
     ) -> List[DetectedEntity]:
-        """Validate entities using LLM context analysis."""
+        """Validate and correct entities using LLM context analysis."""
         validated_entities = []
 
         for entity in entities:
@@ -29,8 +29,19 @@ class LLMValidator:
 
             validation_result = await self._validate_with_llm(entity, context)
 
+            # Update validations
             entity.validations["llm_contextual_score"] = validation_result["confidence"]
             entity.validations["llm_reasoning"] = validation_result["reasoning"]
+
+            # Correction logic: update entity type/value if LLM suggests
+            corrected_type = validation_result.get("corrected_type")
+            corrected_value = validation_result.get("corrected_value")
+            if corrected_type and corrected_type != entity.type:
+                entity.type = corrected_type
+                entity.validations["llm_type_correction"] = corrected_type
+            if corrected_value and corrected_value != entity.value:
+                entity.value = corrected_value
+                entity.validations["llm_value_correction"] = corrected_value
 
             entity.confidence = (entity.confidence + validation_result["confidence"]) / 2
             entity.method = "hybrid" if entity.method in ["rule", "ner"] else "llm"
@@ -44,25 +55,28 @@ class LLMValidator:
         return full_text[:200] + "..." if len(full_text) > 200 else full_text
 
     async def _validate_with_llm(self, entity: DetectedEntity, context: str) -> Dict[str, Any]:
-        """Call Gemini to validate entity in context."""
+        """Call Gemini to validate and correct entity in context, with timeout and robust error handling."""
+        import anyio
         prompt = (
-            "Analyze if the detected "
-            f"{entity.type} "
-            "entity is correctly identified in this context.\n\n"
+            "Analyze if the detected entity is correctly identified and, if needed, suggest corrections.\n\n"
             f"Context: {context}\n"
             f"Detected Entity: {entity.value} (type: {entity.type})\n\n"
             "Consider:\n"
             f"1. Is this actually a {entity.type}?\n"
             "2. Does the surrounding context support this identification?\n"
-            "3. Could this be a false positive?\n\n"
-            "Respond ONLY with minified JSON object with keys confidence (0..1) and reasoning."
+            "3. Could this be a false positive?\n"
+            "4. If the entity type or value should be corrected (e.g., 'date' should be 'date of birth'), provide the corrected type and value.\n\n"
+            "Respond ONLY with minified JSON object with keys: confidence (0..1), reasoning, corrected_type (optional), corrected_value (optional)."
         )
 
         try:
-            # Run the blocking SDK call in a worker thread to avoid blocking the event loop
-            response = await anyio.to_thread.run_sync(
-                lambda: self.model.generate_content(prompt)
-            )
+            # Add a timeout (e.g., 20 seconds) to avoid hanging
+            with anyio.move_on_after(20) as cancel_scope:
+                response = await anyio.to_thread.run_sync(
+                    lambda: self.model.generate_content(prompt)
+                )
+            if cancel_scope.cancel_called:
+                raise TimeoutError("LLM validation timed out.")
             response_text = getattr(response, "text", None) or ""
 
             # Strip markdown code fences and language hints
@@ -95,8 +109,23 @@ class LLMValidator:
             reasoning_raw = result.get("reasoning", clean)
             reasoning = re.sub(r"\s+", " ", str(reasoning_raw)).strip()
 
-            return {"confidence": conf, "reasoning": reasoning}
+            # Correction fields
+            corrected_type = result.get("corrected_type")
+            corrected_value = result.get("corrected_value")
 
+            return {
+                "confidence": conf,
+                "reasoning": reasoning,
+                "corrected_type": corrected_type,
+                "corrected_value": corrected_value,
+            }
+
+        except TimeoutError:
+            logging.warning("LLM validation timed out.")
+            return {
+                "confidence": entity.confidence,
+                "reasoning": "LLM validation timed out.",
+            }
         except Exception as e:
             # Fallback if LLM fails; do not leak API keys or sensitive details
             error_message = str(e)
@@ -108,5 +137,5 @@ class LLMValidator:
             logging.warning("LLM validation failed: %s", error_message)
             return {
                 "confidence": entity.confidence,
-                "reasoning": "LLM validation unavailable (authentication/network error)",
+                "reasoning": f"LLM validation unavailable: {error_message}",
             }
