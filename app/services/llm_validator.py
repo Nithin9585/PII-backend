@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import logging
 import re
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Tuple
 
 import anyio
 import google.generativeai as genai
@@ -19,21 +19,19 @@ class LLMValidator:
         self.model = genai.GenerativeModel("gemini-2.5-flash")
 
     async def validate_entities(
-        self, entities: List[DetectedEntity], context_text: str
-    ) -> List[DetectedEntity]:
-        """Validate and correct entities using LLM context analysis."""
+        self, entities: List[DetectedEntity], context_text: str, detector=None
+    ) -> Tuple[List[DetectedEntity], List[Dict[str, Any]]]:
+        """Validate and correct entities using LLM context analysis. Returns (true_entities, false_positives)."""
         validated_entities = []
+        false_positives = []
 
         for entity in entities:
             context = self._build_context(entity, context_text)
-
             validation_result = await self._validate_with_llm(entity, context)
 
-            # Update validations
             entity.validations["llm_contextual_score"] = validation_result["confidence"]
             entity.validations["llm_reasoning"] = validation_result["reasoning"]
 
-            # Correction logic: update entity type/value if LLM suggests
             corrected_type = validation_result.get("corrected_type")
             corrected_value = validation_result.get("corrected_value")
             if corrected_type and corrected_type != entity.type:
@@ -42,13 +40,25 @@ class LLMValidator:
             if corrected_value and corrected_value != entity.value:
                 entity.value = corrected_value
                 entity.validations["llm_value_correction"] = corrected_value
+                # Also update redacted_value if correction is present
+                if detector is not None:
+                    entity.redacted_value = detector._mask_value(corrected_value, corrected_type or entity.type)
+                else:
+                    entity.redacted_value = corrected_value
 
             entity.confidence = (entity.confidence + validation_result["confidence"]) / 2
             entity.method = "hybrid" if entity.method in ["rule", "ner"] else "llm"
 
-            validated_entities.append(entity)
+            # False positive logic: confidence very low or reasoning says misclassified
+            if validation_result["confidence"] < 0.3 or "misclassified" in validation_result["reasoning"].lower() or "false positive" in validation_result["reasoning"].lower():
+                false_positives.append({
+                    "type": str(entity.type),
+                    "reason": validation_result["reasoning"]
+                })
+            else:
+                validated_entities.append(entity)
 
-        return validated_entities
+        return validated_entities, false_positives
 
     def _build_context(self, entity: DetectedEntity, full_text: str) -> str:
         """Build context window around detected entity."""

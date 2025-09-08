@@ -82,7 +82,8 @@ class AnalyzeRequest(BaseModel):
 
 class DetectedEntity(BaseModel):
     type: EntityType
-    value: str  # masked value
+    value: str  # original value
+    redacted_value: str  # masked/redacted value
     confidence: float
     method: str  # "rule", "ner", "hybrid", "llm"
     page_no: int
@@ -94,5 +95,6 @@ class DetectedEntity(BaseModel):
 class AnalyzeResponse(BaseModel):
     document_id: str
     entities: List[DetectedEntity]
+    false_positives: List[Dict[str, Any]] = Field(default_factory=list)
     summary: Dict[str, Any]  # Fixed: Any with capital A
     warnings: List[str] = Field(default_factory=list)

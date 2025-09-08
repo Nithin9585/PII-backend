@@ -85,9 +85,15 @@ class PIIDetector:
         
         # Process Presidio results
         for result in presidio_results:
+            mapped_type = self._map_entity_type(result.entity_type)
+            if mapped_type is None:
+                continue
+            original_value = span.text[result.start:result.end]
+            masked_value = self._mask_value(original_value, mapped_type)
             entity = DetectedEntity(
-                type=EntityType(result.entity_type),
-                value=self._mask_value(span.text[result.start:result.end], result.entity_type),
+                type=EntityType(mapped_type),
+                value=original_value,
+                redacted_value=masked_value,
                 confidence=result.score,
                 method="rule",
                 page_no=span.page_no,
@@ -100,12 +106,17 @@ class PIIDetector:
                 }
             )
             entities.append(entity)
-        
         # Process spaCy results
         for result in spacy_results:
+            mapped_type = self._map_entity_type(result["entity_type"])
+            if mapped_type is None:
+                continue
+            original_value = result["text"]
+            masked_value = self._mask_value(original_value, mapped_type)
             entity = DetectedEntity(
-                type=EntityType(result["entity_type"]),
-                value=self._mask_value(result["text"], result["entity_type"]),
+                type=EntityType(mapped_type),
+                value=original_value,
+                redacted_value=masked_value,
                 confidence=result["score"],
                 method="ner",
                 page_no=span.page_no,
@@ -117,6 +128,25 @@ class PIIDetector:
                 }
             )
             entities.append(entity)
+        return entities
+
+    def _map_entity_type(self, entity_type: str) -> str:
+        """Map raw entity type to supported EntityType values."""
+        mapping = {
+            "PERSON": "NAME",
+            "ORG": "ADDRESS",
+            "GPE": "ADDRESS",
+            "LOC": "ADDRESS",
+            "DATE": "DATE_OF_BIRTH",
+            "CARDINAL": "MEDICAL_RECORD_NUMBER",
+            "QUANTITY": "MEDICAL_RECORD_NUMBER",
+            # Add more mappings as needed
+        }
+        # If already a valid EntityType, return as is
+        valid_types = [e.value for e in EntityType]
+        if entity_type in valid_types:
+            return entity_type
+        return mapping.get(entity_type)
         
         return entities
     
