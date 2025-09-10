@@ -1,6 +1,31 @@
-# PII Detection Service
+# PII Detection Service - Railway Deployment Ready
 
 A powerful FastAPI-based service for detecting and analyzing Personally Identifiable Information (PII) and Protected Health Information (PHI) in documents using Microsoft Presidio, spaCy NLP, and optional LLM validation with Google Gemini. Specifically designed for healthcare contexts with HIPAA compliance considerations.
+
+## 🚀 Railway Deployment
+
+### Quick Deploy to Railway
+
+1. **Create Railway Project**
+   ```bash
+   # Install Railway CLI
+   npm install -g @railway/cli
+   
+   # Login and deploy
+   railway login
+   railway init
+   railway up
+   ```
+
+2. **Set Environment Variables**
+   In your Railway dashboard, set:
+   ```
+   GEMINI_API_KEY=your_gemini_api_key_here
+   ```
+
+3. **Verify Deployment**
+   - Health check: `https://your-app.railway.app/health`
+   - API docs: `https://your-app.railway.app/docs`
 
 ## 🚀 Features
 

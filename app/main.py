@@ -27,7 +27,21 @@ async def root():
     return {
         "message": "PII Detection Service",
         "version": "1.0.0",
-        "docs": "/docs"
+        "docs": "/docs",
+        "endpoints": {
+            "health": "/health",
+            "analyze": "/api/v1/analyze",
+            "docs": "/docs"
+        }
+    }
+
+@app.get("/health")
+async def health_check():
+    """Health check endpoint for Railway"""
+    return {
+        "status": "healthy",
+        "service": "PII Detection Service",
+        "version": "1.0.0"
     }
 
 if __name__ == "__main__":

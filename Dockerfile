@@ -12,8 +12,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Install Python deps first for better caching
-COPY requirements.txt /app/requirements.txt
-RUN pip install --upgrade pip && pip install -r /app/requirements.txt
+COPY requirements-railway.txt /app/requirements-railway.txt
+RUN pip install --upgrade pip && pip install -r /app/requirements-railway.txt
+
+# Download spaCy model
+RUN python -m spacy download en_core_web_sm
 
 # Copy application
 COPY app /app/app
@@ -21,7 +24,7 @@ COPY app /app/app
 # Expose FastAPI port
 EXPOSE 8000
 
-# Default command
-CMD ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Default command - Use PORT environment variable from Railway
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1"]
 
 

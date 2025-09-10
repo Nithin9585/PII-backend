@@ -178,3 +178,65 @@ test_*.db
 # Presidio/spaCy models (downloaded at runtime)
 spacy_models/
 presidio_models/
+
+# spaCy language models cache
+.spacy/
+en_core_web_*/
+en_core_web_sm/
+en_core_web_md/
+en_core_web_lg/
+
+# PII Detection specific
+test_documents/
+test_images/
+sample_data/
+output_data/
+analysis_results/
+
+# Railway deployment
+railway.json.local
+.railway/
+
+# Google API credentials
+google_credentials.json
+service_account.json
+credentials.json
+
+# LLM API keys (additional safety)
+openai_key.txt
+gemini_key.txt
+api_keys.txt
+
+# Test files with potential PII
+test_pii_data/
+sample_pii/
+mock_documents/
+
+# Cache directories
+.cache/
+cache/
+__cache__/
+
+# Performance profiling
+*.prof
+*.pstats
+
+# Database files (if any)
+*.db
+*.sqlite
+*.sqlite3
+
+# Backup files
+*.bak
+*.backup
+*~
+
+# Text editor temporary files
+.*.swp
+.*.swo
+*.orig
+
+# Security scan results
+bandit_report.json
+safety_report.txt
+vulnerability_report.txt
