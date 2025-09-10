@@ -11,6 +11,15 @@ echo "Port: ${PORT:-8000}"
 echo "📦 Ensuring spaCy model is available..."
 python -c "import spacy; spacy.load('en_core_web_sm')" 2>/dev/null || python -m spacy download en_core_web_sm
 
+# Pre-load models to avoid timeout on first request
+echo "📦 Pre-loading models..."
+python -c "
+import spacy
+from presidio_analyzer import AnalyzerEngine
+from presidio_anonymizer import AnonymizerEngine
+print('✅ Models pre-loaded successfully')
+"
+
 # Start the application
 echo "🌟 Starting FastAPI application..."
 exec uvicorn app.main:app \
@@ -18,4 +27,5 @@ exec uvicorn app.main:app \
     --port ${PORT:-8000} \
     --workers 1 \
     --log-level info \
-    --access-log
+    --access-log \
+    --timeout-keep-alive 120

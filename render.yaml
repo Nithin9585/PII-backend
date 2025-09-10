@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: pii-detection-service
+    env: python
+    buildCommand: |
+      pip install --upgrade pip
+      pip install -r requirements-railway.txt
+      python -m spacy download en_core_web_sm
+    startCommand: python start_with_preload.py
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHONPATH
+        value: /opt/render/project/src
+      - key: GEMINI_API_KEY
+        sync: false
