@@ -11,11 +11,30 @@ from .indian_recognizers import (
 
 class PIIDetector:
     def __init__(self):
-        # Initialize spaCy
-        self.nlp = spacy.load("en_core_web_sm")
+        # Initialize spaCy with explicit model
+        import os
+        model_name = os.environ.get("SPACY_MODEL", "en_core_web_sm")
+        try:
+            self.nlp = spacy.load(model_name)
+        except IOError:
+            # Fallback to smaller model if specified model not found
+            self.nlp = spacy.load("en_core_web_sm")
         
-        # Initialize Presidio with custom recognizers
-        self.analyzer = AnalyzerEngine()
+        # Initialize Presidio with custom recognizers and explicit NLP engine
+        from presidio_analyzer.nlp_engine import NlpEngineProvider
+        
+        # Create NLP configuration to use our spaCy model
+        nlp_configuration = {
+            "nlp_engine_name": "spacy",
+            "models": [{"lang_code": "en", "model_name": model_name}],
+        }
+        
+        # Create NLP engine provider
+        nlp_engine_provider = NlpEngineProvider(nlp_configuration=nlp_configuration)
+        nlp_engine = nlp_engine_provider.create_engine()
+        
+        # Initialize Presidio analyzer with explicit NLP engine
+        self.analyzer = AnalyzerEngine(nlp_engine=nlp_engine)
         self.anonymizer = AnonymizerEngine()
         
         # Add custom Indian recognizers

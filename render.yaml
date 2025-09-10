@@ -6,11 +6,16 @@ services:
       pip install --upgrade pip
       pip install -r requirements-railway.txt
       python -m spacy download en_core_web_sm
+      python -c "import spacy; nlp = spacy.load('en_core_web_sm'); print('Model loaded successfully')"
     startCommand: python start_with_preload.py
     plan: free
     healthCheckPath: /health
     envVars:
       - key: PYTHONPATH
         value: /opt/render/project/src
+      - key: SPACY_MODEL
+        value: en_core_web_sm
+      - key: SPACY_WARNING_IGNORE
+        value: W008
       - key: GEMINI_API_KEY
         sync: false
