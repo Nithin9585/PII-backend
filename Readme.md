@@ -1,8 +1,37 @@
-# PII Detection Service - Railway Deployment Ready
+# PII Detection Service - Render & Railway Deployment Ready
 
 A powerful FastAPI-based service for detecting and analyzing Personally Identifiable Information (PII) and Protected Health Information (PHI) in documents using Microsoft Presidio, spaCy NLP, and optional LLM validation with Google Gemini. Specifically designed for healthcare contexts with HIPAA compliance considerations.
 
-## 🚀 Railway Deployment
+## 🚀 Render Deployment (Recommended)
+
+### Quick Deploy to Render
+
+1. **Create Render Web Service**
+   - Go to [render.com](https://render.com)
+   - Click "New" → "Web Service"
+   - Connect your GitHub repository
+   - Select the `pii-detection-service` directory
+
+2. **Configure Build Settings**
+   ```
+   Build Command:
+   pip install -r requirements-railway.txt && python -m spacy download en_core_web_sm
+   
+   Start Command:
+   uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1
+   ```
+
+3. **Set Environment Variables**
+   In your Render dashboard, set:
+   ```
+   GEMINI_API_KEY=your_gemini_api_key_here
+   ```
+
+4. **Verify Deployment**
+   - Health check: `https://your-service.onrender.com/health`
+   - API docs: `https://your-service.onrender.com/docs`
+
+## 🚀 Railway Deployment (Alternative)
 
 ### Quick Deploy to Railway
 

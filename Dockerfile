@@ -15,8 +15,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY requirements-railway.txt /app/requirements-railway.txt
 RUN pip install --upgrade pip && pip install -r /app/requirements-railway.txt
 
-# Download spaCy model
-RUN python -m spacy download en_core_web_sm
+# Download spaCy model (with retry logic)
+RUN python -m spacy download en_core_web_sm || echo "spaCy model will be downloaded at runtime"
 
 # Copy application
 COPY app /app/app

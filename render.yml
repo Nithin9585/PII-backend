@@ -1,0 +1,23 @@
+# Render Deployment Configuration
+
+## Build Command
+```bash
+pip install -r requirements-railway.txt && python -m spacy download en_core_web_sm
+```
+
+## Start Command
+```bash
+uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1
+```
+
+## Environment Variables
+Set these in your Render dashboard:
+- `PORT`: Auto-set by Render
+- `GEMINI_API_KEY`: Your Google Gemini API key
+
+## Health Check
+- Path: `/health`
+- Timeout: 300 seconds
+
+## Docker Alternative
+If using Docker on Render, the existing Dockerfile should work fine.
